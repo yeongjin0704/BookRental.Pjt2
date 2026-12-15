@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0"><channel><title><![CDATA[Spring]]></title><description><![CDATA[Level up your Java code and explore what Spring can do for you.]]></description><link>https://spring.io</link><generator>GatsbyJS</generator><lastBuildDate>Wed, 09 Dec 2026 06:06:18 GMT</lastBuildDate><item><title><![CDATA[Fullstack rendering with Spring and Compose HTML]]></title><link>https://spring.io/blog/2026/12/08/fullstack-rendering-with-spring-and-compose-html</link><guid isPermaLink="true">https://spring.io/blog/2026/12/08/fullstack-rendering-with-spring-and-compose-html</guid><dc:creator><![CDATA[sdeleuze]]></dc:creator><pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;In the last few months, I have been exploring a new way to render web pages in Spring applications with &lt;a href=&quot;https://github.com/JetBrains/compose-multiplatform/tree/master/html/eap&quot;&gt;Compose HTML&lt;/a&gt; in collaboration with JetBrains, who recently shared their side of the story in the &lt;a href=&quot;https://blog.jetbrains.com/kotlin/2026/08/exploring-compose-html-for-server-side-rendering/&quot;&gt;Exploring Compose HTML for Server-Side Rendering&lt;/a&gt; blog post. Today, I am happy to share &lt;a href=&quot;https://github.com/sdeleuze/spring-compose-html&quot;&gt;spring-compose-html&lt;/a&gt;, an experimental Spring integration for the Compose HTML Early Access Preview.&lt;/p&gt;
+&lt;p&gt;It renders typed &lt;code&gt;@Composable&lt;/code&gt; functions as HTML pages on the server side with Spring MVC (or Spring WebFlux), with optional client-side &lt;a href=&quot;https://en.wikipedia.org/wiki/Hydration_(web_development)&quot;&gt;hydration&lt;/a&gt; with &lt;a href=&quot;https://kotlinlang.org/docs/whatsnew25.html#kotlin-wasm-is-stable&quot;&gt;Kotlin/Wasm which is now stable&lt;/a&gt; or Kotlin/JS. Components are written in Kotlin, but the rest of your application can be written in Java, as shown &lt;a href=&quot;#usage-from-java&quot;&gt;below&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://static.spring.io/blog/sdeleuze/20261109/spring-compose-html.png&quot; alt=&quot;Spring Compose HTML&quot;&gt;&lt;/p&gt;
+&lt;p&gt;The server renders the whole page (1), the browser displays it immediately (2), and only the interactive islands are hydrated (3).&lt;/p&gt;
+&lt;h2 id=&quot;why-compose-html&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#why-compose-html&quot; aria-label=&quot;why compose html permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Why Compose HTML?&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;One language from server to browser&lt;/strong&gt;: the same typed components can be rendered on the server and, when needed, made interactive in the browser, without a separate frontend project. Rendering pages on the server and hydrating only the interactive parts shares some principles with the &lt;a href=&quot;https://docs.astro.build/en/concepts/islands/&quot;&gt;Astro Islands architecture&lt;/a&gt; or &lt;a href=&quot;https://nextjs.org/docs/pages/building-your-application/rendering/server-side-rendering&quot;&gt;Next.js Server-Side Rendering&lt;/a&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Type-safe and secure&lt;/strong&gt;: pages are regular Kotlin functions compiled at build time, with no template parsed or expression language evaluated at runtime, which makes Compose HTML immune by design to the server-side template injection vulnerabilities that have regularly affected template engines. Components only receive typed parameters, so errors like a misspelled property are caught at compile time, and text and attribute values are HTML-escaped by default.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Fast&lt;/strong&gt;: since there is no template to interpret, Compose HTML renders roughly 5x to 10x more pages per second than Thymeleaf or JMustache, as shown in the &lt;a href=&quot;#performance&quot;&gt;performance&lt;/a&gt; section below.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Proven&lt;/strong&gt;: it reuses the declarative programming model and runtime that millions of Android developers rely on to build mobile UIs with &lt;a href=&quot;https://developer.android.com/compose&quot;&gt;Jetpack Compose&lt;/a&gt;, applied to HTML and CSS.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;For Spring developers, it is an alternative to traditional templating engines like &lt;a href=&quot;https://www.thymeleaf.org/&quot;&gt;Thymeleaf&lt;/a&gt;, &lt;a href=&quot;https://freemarker.apache.org/index.html&quot;&gt;FreeMarker&lt;/a&gt; or &lt;a href=&quot;https://github.com/samskivert/jmustache&quot;&gt;JMustache&lt;/a&gt;, to fullstack UI frameworks like &lt;a href=&quot;https://vaadin.com/&quot;&gt;Vaadin&lt;/a&gt;, and for many websites, a simpler alternative to the combination of REST endpoints with a React or Angular frontend: one project, one language, and interactivity only where needed.&lt;/p&gt;
+&lt;h2 id=&quot;how-does-it-work&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#how-does-it-work&quot; aria-label=&quot;how does it work permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;How does it work?&lt;/h2&gt;
+&lt;p&gt;Compose is made of layers: a Kotlin compiler plugin and a runtime, which track state and update the UI efficiently, and UI component libraries on top. Jetpack Compose and Compose Multiplatform provide mobile and desktop components like &lt;code&gt;Column&lt;/code&gt;, &lt;code&gt;Row&lt;/code&gt; or Material widgets, drawn by Compose itself. Compose HTML keeps the same compiler plugin and runtime, but swaps those components for HTML elements and CSS: you write &lt;code&gt;Div&lt;/code&gt;, &lt;code&gt;Button&lt;/code&gt; or &lt;code&gt;Form&lt;/code&gt;, which map directly to the HTML sent to the browser, so existing web skills still apply.&lt;/p&gt;
+&lt;h2 id=&quot;server-side-rendering&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#server-side-rendering&quot; aria-label=&quot;server side rendering permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Server-side rendering&lt;/h2&gt;
+&lt;p&gt;The simplest use case is a regular Spring controller rendering a page. A &lt;code&gt;composeDocument&lt;/code&gt; function returning a &lt;code&gt;ComposeHtmlView&lt;/code&gt; is provided for either Spring MVC or Spring WebFlux. It renders a complete HTML document, doctype included, described with Kotlin code using typed parameters: no view names, no template files, no &lt;code&gt;Map&lt;/code&gt; model. Styles are typed too, declared in a &lt;code&gt;StyleSheet&lt;/code&gt;:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;@Controller
+class TodoController(private val repository: TodoRepository) {
+
+    @GetMapping(&quot;/&quot;)
+    fun page(): ComposeHtmlView {
+        val todos = repository.findAll()
+        return composeDocument {
+            Html(attrs = { lang(&quot;en&quot;) }) {
+                Head {
+                    Title { Text(&quot;Todos&quot;) }
+                    Style(TodoStyles)
+                }
+                Body {
+                    H1 { Text(&quot;Todos (${todos.size})&quot;) }
+                    Ul(attrs = { classes(TodoStyles.list) }) {
+                        todos.forEach { todo -&gt; Li { Text(todo.title) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+object TodoStyles : StyleSheet() {
+    val list by style {
+        padding(0.px)
+        color(Color(&quot;#2f6f5e&quot;))
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Parts of the page can be extracted into regular &lt;code&gt;@Composable&lt;/code&gt; functions with typed parameters to be reused across pages, and user actions can be handled with plain HTML forms posted to controllers. The result is plain server-rendered HTML, without any JavaScript or Wasm involved.&lt;/p&gt;
+&lt;p&gt;Existing HTML and CSS, like a design mockup or pages from a legacy application, can be converted to Compose HTML with coding agents. Since Compose HTML is statically typed, it is a great fit for them: the compiler catches their mistakes, giving them fast and precise feedback.&lt;/p&gt;
+&lt;h2 id=&quot;usage-from-java&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#usage-from-java&quot; aria-label=&quot;usage from java permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Usage from Java&lt;/h2&gt;
+&lt;p&gt;In a Java project, Compose HTML can be used as a pure view rendering technology, like Thymeleaf or JMustache would be. Composable functions and lambdas can only be written in Kotlin, but the rest of the Spring application (controllers, services, repositories, tests) stays in Java. Java and Kotlin sources live side by side in the same Gradle module with the Kotlin JVM and Compose compiler plugins applied, Java sources in &lt;code&gt;src/main/java&lt;/code&gt; and Kotlin sources in &lt;code&gt;src/main/kotlin&lt;/code&gt;.&lt;/p&gt;
+&lt;p&gt;The Kotlin side exposes a regular function returning a Spring MVC &lt;code&gt;View&lt;/code&gt;, with a &lt;code&gt;@file:JvmName&lt;/code&gt; annotation to give it a Java-friendly class name:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;@file:JvmName(&quot;TodoPage&quot;)
+
+fun todoView(todos: List&amp;#x3C;Todo&gt;): View = composeDocument {
+    Html(attrs = { lang(&quot;en&quot;) }) {
+        Head {
+            Title { Text(&quot;Todos&quot;) }
+            Style(TodoStyles)
+        }
+        Body {
+            H1 { Text(&quot;Todos (${todos.size})&quot;) }
+            Ul(attrs = { classes(TodoStyles.list) }) {
+                todos.forEach { todo -&gt; Li { Text(todo.title) } }
+            }
+        }
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;The Java controller calls it with the typed parameters of the page:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-java&quot;&gt;@Controller
+public class TodoController {
+
+	private final TodoRepository repository;
+
+	public TodoController(TodoRepository repository) {
+		this.repository = repository;
+	}
+
+	@GetMapping(&quot;/&quot;)
+	public View page() {
+		return TodoPage.todoView(this.repository.findAll());
+	}
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;See the &lt;a href=&quot;https://github.com/sdeleuze/spring-compose-html/tree/main/examples/ssr-todo-java&quot;&gt;&lt;code&gt;ssr-todo-java&lt;/code&gt;&lt;/a&gt; example for a complete Java application.&lt;/p&gt;
+&lt;h2 id=&quot;optional-client-side-hydration&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#optional-client-side-hydration&quot; aria-label=&quot;optional client side hydration permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Optional client-side hydration&lt;/h2&gt;
+&lt;p&gt;When some parts of the page need to be interactive, the related components can be shared between the server and the browser: the server renders them as HTML, and the browser hydrates them to make them interactive.&lt;/p&gt;
+&lt;p&gt;The project is typically split in three Gradle modules:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;shared&lt;/code&gt;: Kotlin Multiplatform library with &lt;code&gt;jvm&lt;/code&gt; and &lt;code&gt;wasmJs&lt;/code&gt; targets, the Compose compiler plugin and the &lt;code&gt;androidx.compose.runtime:runtime&lt;/code&gt;, &lt;code&gt;org.jetbrains.compose.html.eap:html-core-eap&lt;/code&gt; and &lt;code&gt;org.jetbrains.compose.html:kotlinx-browser-common-subset&lt;/code&gt; dependencies, containing the components.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;server&lt;/code&gt;: Spring Boot application depending on &lt;code&gt;shared&lt;/code&gt; and &lt;code&gt;spring-compose-html-webmvc&lt;/code&gt; (or &lt;code&gt;-webflux&lt;/code&gt;), serving the frontend bundle as static resources.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;frontend&lt;/code&gt;: Kotlin/Wasm browser application depending on &lt;code&gt;shared&lt;/code&gt;, whose &lt;code&gt;main()&lt;/code&gt; calls &lt;code&gt;hydrateRoot&lt;/code&gt;, packaged as a JavaScript bundle with &lt;code&gt;wasmJsBrowserDistribution&lt;/code&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id=&quot;shared-components&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#shared-components&quot; aria-label=&quot;shared components permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Shared components&lt;/h3&gt;
+&lt;p&gt;Shared components are written once in the &lt;code&gt;shared&lt;/code&gt; Kotlin Multiplatform module, compiled for both the JVM and Wasm, and can leverage state and event handlers:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;@Composable
+fun Counter(initialCount: Int, onCountChange: (Int) -&gt; Unit = {}) {
+    var count by remember(initialCount) { mutableStateOf(initialCount) }
+
+    Div(attrs = { classes(CounterStyles.card) }) {
+        Output { Text(&quot;$count&quot;) }
+        Button(attrs = {
+            type(ButtonType.Button)
+            onClick {
+                count++
+                onCountChange(count)
+            }
+        }) { Text(&quot;Increment&quot;) }
+    }
+}
+
+object CounterStyles : StyleSheet() {
+    val card by style {
+        display(DisplayStyle.Flex)
+        gap(24.px)
+        padding(48.px)
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;The UI is a function of the state. &lt;code&gt;mutableStateOf&lt;/code&gt; creates a value observed by Compose, and &lt;code&gt;remember&lt;/code&gt; keeps it across executions. When &lt;code&gt;count++&lt;/code&gt; runs, the runtime re-executes only the composable functions reading &lt;code&gt;count&lt;/code&gt; (a &quot;recomposition&quot;) and updates only the DOM nodes that changed: no manual DOM manipulation, no diffing of the whole page. On the server, the same function runs once to produce HTML. In the browser, it keeps running and reacts to state changes.&lt;/p&gt;
+&lt;h3 id=&quot;initial-server-side-rendering&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#initial-server-side-rendering&quot; aria-label=&quot;initial server side rendering permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Initial server-side rendering&lt;/h3&gt;
+&lt;p&gt;The initial rendering of the page, including the shared components, is performed on the server, so the browser displays the content right away without waiting for any JavaScript or Wasm. Wrapping a shared component in a &lt;code&gt;HydrationRoot&lt;/code&gt; marks it as an island to hydrate later in the browser: it renders the component HTML along with its public initial state, serialized here with &lt;code&gt;Int::toString&lt;/code&gt;. The page also loads the browser entry point:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;@Controller
+class CounterController {
+
+    @GetMapping(&quot;/&quot;)
+    fun page(@RequestParam count: Int?) = composeDocument {
+        Html(attrs = { lang(&quot;en&quot;) }) {
+            Head {
+                Title { Text(&quot;Counter&quot;) }
+                Style(CounterStyles)
+            }
+            Body {
+                H1 { Text(&quot;Counter&quot;) }
+                HydrationRoot(count ?: 0, Int::toString, hydrationId = &quot;counter&quot;) {
+                    Counter(it)
+                }
+                Script(attrs = { type(ScriptType.Module); src(&quot;/counter.js&quot;) })
+            }
+        }
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3 id=&quot;making-islands-interactive&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#making-islands-interactive&quot; aria-label=&quot;making islands interactive permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Making islands interactive&lt;/h3&gt;
+&lt;p&gt;The browser entry point, compiled to Kotlin/Wasm (or Kotlin/JS), hydrates the island with &lt;code&gt;hydrateRoot&lt;/code&gt; using the same component: it deserializes the initial state and reuses the server-rendered DOM, attaching the event handlers instead of rendering it again. The rest of the page stays static HTML:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;fun main() {
+    hydrateRoot(String::toInt, hydrationId = &quot;counter&quot;) {
+        Counter(it) { count -&gt; window.history.replaceState(null, &quot;&quot;, &quot;?count=$count&quot;) }
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3 id=&quot;live-updates&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#live-updates&quot; aria-label=&quot;live updates permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Live updates&lt;/h3&gt;
+&lt;p&gt;Hydrated islands can also react to data pushed by the server, not only to user interactions. The &lt;a href=&quot;https://github.com/sdeleuze/spring-compose-html/tree/main/examples/sse-events&quot;&gt;&lt;code&gt;sse-events&lt;/code&gt;&lt;/a&gt; example renders an activity feed on the server, then adds new events at the top as the server publishes them with &lt;a href=&quot;https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events&quot;&gt;server-sent events&lt;/a&gt; (a Spring MVC &lt;code&gt;SseEmitter&lt;/code&gt;).&lt;/p&gt;
+&lt;p&gt;In the browser, the Kotlin/Wasm entry point hydrates the feed with the server-rendered events, then a &lt;code&gt;LiveFeed&lt;/code&gt; composable wrapping the shared &lt;code&gt;Feed&lt;/code&gt; component adds each received event to a mutable state list, which recomposes the feed:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;fun main() {
+    hydrateRoot(FeedEvent::deserializeAll, hydrationId = &quot;feed&quot;) { LiveFeed(it) }
+}
+
+@Composable
+fun LiveFeed(initialEvents: List&amp;#x3C;FeedEvent&gt;) {
+    val events = remember { initialEvents.toMutableStateList() }
+    var live by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        // Only receive the events published after the latest one rendered on the server
+        val eventSource = EventSource(&quot;/events?after=${initialEvents.firstOrNull()?.id ?: 0}&quot;)
+        eventSource.onopen = { live = true }
+        eventSource.onerror = { live = false }
+        eventSource.onmessage = { message -&gt;
+            events.add(0, FeedEvent.deserialize(message.data.toString()))
+        }
+        onDispose { eventSource.close() }
+    }
+
+    Feed(events, live)
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Since composable functions can be re-executed at any recomposition, side effects like opening a connection are not performed directly in their body. &lt;code&gt;DisposableEffect&lt;/code&gt; runs its block once when the island enters the composition, here at hydration, and runs its &lt;code&gt;onDispose&lt;/code&gt; cleanup block, which closes the connection, when the island leaves it.&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;EventSource&lt;/code&gt; is a typed Kotlin binding for the browser API, from &lt;a href=&quot;https://github.com/Kotlin/kotlinx-browser&quot;&gt;kotlinx-browser&lt;/a&gt;, which covers most DOM and browser APIs (&lt;code&gt;fetch&lt;/code&gt;, &lt;code&gt;WebSocket&lt;/code&gt;, &lt;code&gt;localStorage&lt;/code&gt;, etc.) for Kotlin/Wasm and Kotlin/JS. Shared components, also compiled for the JVM, use the &lt;code&gt;kotlinx-browser-common-subset&lt;/code&gt; provided by Compose HTML instead, with placeholder implementations on the JVM.&lt;/p&gt;
+&lt;p&gt;The &lt;code&gt;FeedEvent&lt;/code&gt; class is defined once in the &lt;code&gt;shared&lt;/code&gt; module, and used both by the server to publish events and by the browser to read them. This is a big advantage of using the same language on both sides: no cross-language bindings, like TypeScript types generated from an OpenAPI schema, to generate and keep in sync with the server code.&lt;/p&gt;
+&lt;h2 id=&quot;data-points&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#data-points&quot; aria-label=&quot;data points permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Data points&lt;/h2&gt;
+&lt;p&gt;These data points were measured with Compose HTML &lt;code&gt;0.0.2+dev8&lt;/code&gt;.&lt;/p&gt;
+&lt;h3 id=&quot;performance&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#performance&quot; aria-label=&quot;performance permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Performance&lt;/h3&gt;
+&lt;p&gt;The benchmark measures with &lt;a href=&quot;https://github.com/openjdk/jmh&quot;&gt;JMH&lt;/a&gt; the rendering throughput of the todo application page listing 10 todos, with &lt;code&gt;spring-compose-html-webmvc&lt;/code&gt;, against Thymeleaf 3.1.5 and JMustache 1.16 variants.&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://static.spring.io/blog/sdeleuze/20261109/benchmark.svg&quot; alt=&quot;Rendering throughput&quot;&gt;&lt;/p&gt;
+&lt;p&gt;Compose HTML renders roughly 5x to 10x more pages per second than the templating engine variants, depending on whether the lowering plugin is applied.&lt;/p&gt;
+&lt;h3 id=&quot;static-assets-size&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#static-assets-size&quot; aria-label=&quot;static assets size permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Static assets size&lt;/h3&gt;
+&lt;p&gt;For the hydration islands example, the JS/Wasm assets transferred for the first page are approximately 176 KB with Gzip enabled, then they are cached (same assets for all pages for now). Approximately 86% is infrastructure (Compose, Kotlin stdlib) and 14% is specific to this website. Pages without islands ship no JavaScript or Wasm at all.&lt;/p&gt;
+&lt;p&gt;The breakdown by package of the Wasm code size (function bodies only) is the following (generated with Binaryen argument &lt;code&gt;-g&lt;/code&gt;):&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://static.spring.io/blog/sdeleuze/20261109/wasm-analysis.svg&quot; alt=&quot;Wasm code size breakdown&quot;&gt;&lt;/p&gt;
+&lt;p&gt;Reducing the size is theoretically possible, but would require some work on the toolchain and library.&lt;/p&gt;
+&lt;h2 id=&quot;build&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#build&quot; aria-label=&quot;build permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Build&lt;/h2&gt;
+&lt;h3 id=&quot;dependencies&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#dependencies&quot; aria-label=&quot;dependencies permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Dependencies&lt;/h3&gt;
+&lt;p&gt;The libraries are not published yet, so you need to clone the &lt;a href=&quot;https://github.com/sdeleuze/spring-compose-html&quot;&gt;repository&lt;/a&gt; and install them in your local Maven repository with:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-shell&quot;&gt;./gradlew publishToMavenLocal
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Then add the dependency matching your web stack:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;org.springframework.experimental:spring-compose-html-webmvc&lt;/code&gt; for Spring MVC&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;org.springframework.experimental:spring-compose-html-webflux&lt;/code&gt; for Spring WebFlux&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The Compose runtime comes from the Google Maven repository, and the Compose HTML EAP artifacts from the JetBrains development repository:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;repositories {
+    mavenCentral()
+    google()
+    maven(&quot;https://packages.jetbrains.team/maven/p/cmp/dev&quot;)
+    mavenLocal()
+}
+
+dependencies {
+    implementation(&quot;org.springframework.experimental:spring-compose-html-webmvc:0.1.0-SNAPSHOT&quot;)
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3 id=&quot;plugins&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#plugins&quot; aria-label=&quot;plugins permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Plugins&lt;/h3&gt;
+&lt;p&gt;The Compose compiler plugin must be applied to the application (alongside the Kotlin JVM or Multiplatform plugin), and the Compose HTML lowering plugin can optionally be applied for faster rendering (see the &lt;a href=&quot;#performance&quot;&gt;performance&lt;/a&gt; data points above):&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;plugins {
+    id(&quot;org.jetbrains.kotlin.plugin.compose&quot;) version &quot;2.4.21&quot;
+    // Optional, lowers static parts at compile time for faster rendering
+    id(&quot;org.jetbrains.compose.html.lowering&quot;) version &quot;0.0.2+dev8&quot;
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Like the Compose HTML EAP artifacts, the lowering plugin comes from the JetBrains development repository, to declare in &lt;code&gt;settings.gradle.kts&lt;/code&gt;:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven(&quot;https://packages.jetbrains.team/maven/p/cmp/dev&quot;)
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3 id=&quot;hot-reload&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#hot-reload&quot; aria-label=&quot;hot reload permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Hot reload&lt;/h3&gt;
+&lt;p&gt;Spring Boot devtools restarts the application when classes on its classpath change, and Gradle continuous build recompiles them when sources change. Combined, they allow you to see your component updates after a simple browser reload, with &lt;code&gt;spring-boot-devtools&lt;/code&gt; added as a &lt;code&gt;developmentOnly&lt;/code&gt; dependency.&lt;/p&gt;
+&lt;p&gt;For a single module application, run &lt;code&gt;./gradlew bootRun&lt;/code&gt; in one terminal and &lt;code&gt;./gradlew -t classes&lt;/code&gt; in another one.&lt;/p&gt;
+&lt;p&gt;With hydration, the &lt;code&gt;server&lt;/code&gt; module needs some customization to use the &lt;code&gt;shared&lt;/code&gt; module classes directories instead of its JAR, otherwise devtools won&apos;t detect updates. First, enable the classes variant of Kotlin modules for the JVM target in &lt;code&gt;gradle.properties&lt;/code&gt;:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-properties&quot;&gt;kotlin.jvm.addClassesVariant=true
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Then, in the &lt;code&gt;server&lt;/code&gt; module &lt;code&gt;build.gradle.kts&lt;/code&gt;, customize the &lt;code&gt;bootRun&lt;/code&gt; classpath to resolve the &lt;code&gt;shared&lt;/code&gt; module from the compilation classpath (classes directories) and the other dependencies from the runtime classpath:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-kotlin&quot;&gt;tasks.bootRun {
+    val isShared = { id: ComponentIdentifier -&gt;
+        id is ProjectComponentIdentifier &amp;#x26;&amp;#x26; id.projectPath == &quot;:shared&quot;
+    }
+    classpath = sourceSets.main.get().output +
+        configurations.compileClasspath.get().incoming.artifactView { componentFilter(isShared) }.files +
+        configurations.runtimeClasspath.get().incoming.artifactView { componentFilter { !isShared(it) } }.files
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Assuming the &lt;code&gt;server&lt;/code&gt; module &lt;code&gt;processResources&lt;/code&gt; task copies the &lt;code&gt;frontend&lt;/code&gt; bundle into its static resources like in the &lt;a href=&quot;https://github.com/sdeleuze/spring-compose-html/blob/main/examples/hydration-counter/server/build.gradle.kts&quot;&gt;hydration-counter&lt;/a&gt; example, start the application with:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-shell&quot;&gt;./gradlew :server:bootRun
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;And run the continuous build in another terminal:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-shell&quot;&gt;./gradlew -t :shared:compileKotlinJvm :server:processResources
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;When a component is updated, devtools restarts the server with the new &lt;code&gt;shared&lt;/code&gt; classes, and the updated frontend bundle is served after a browser reload.&lt;/p&gt;
+&lt;h2 id=&quot;whats-next&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#whats-next&quot; aria-label=&quot;whats next permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;What&apos;s next?&lt;/h2&gt;
+&lt;p&gt;Our goal is to define what a great server-side rendering and hydration experience with Spring and Compose HTML should look like. spring-compose-html is experimental and built on top of an Early Access Preview, so APIs will evolve, and we will consider it for &lt;a href=&quot;https://github.com/spring-projects/spring-framework/issues/37664&quot;&gt;inclusion in Spring Framework&lt;/a&gt; once Compose HTML is released as a stable module of the &lt;a href=&quot;https://github.com/JetBrains/compose-multiplatform/&quot;&gt;compose-multiplatform&lt;/a&gt; project.&lt;/p&gt;
+&lt;p&gt;Please give it a try with the &lt;a href=&quot;https://github.com/sdeleuze/spring-compose-html/tree/main/examples&quot;&gt;examples&lt;/a&gt; and share your feedback on &lt;a href=&quot;https://github.com/spring-projects/spring-framework/issues/37664&quot;&gt;the related Spring Framework issue&lt;/a&gt; or in the &lt;a href=&quot;https://github.com/sdeleuze/spring-compose-html/issues&quot;&gt;spring-compose-html&lt;/a&gt; issue tracker.&lt;/p&gt;</content:encoded></item><item><title><![CDATA[This Week in Spring - December 8th, 2026 ]]></title><link>https://spring.io/blog/2026/12/08/this-week-in-spring-december-8th-2026</link><guid isPermaLink="true">https://spring.io/blog/2026/12/08/this-week-in-spring-december-8th-2026</guid><dc:creator><![CDATA[joshlong]]></dc:creator><pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;Hi, Spring fans! I’m in beautiful Brisbane for the amazing YOW! show. It’s summertime here in the southern hemisphere, so the experience is doubly great: fantastic content indoors and great fun outdoors. It’s been a bit hectic for me, though, because while all this has been happening, two projects I’ve been looking forward to for a long time finally landed: Spring AI Agent, built in collaboration with the wonderful JetBrains Koog team, and the supporting Stream Source library. As you can imagine, there’s a lot to cover, so let’s jump right into this week’s roundup.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/watch?v=fbWIp9HZKto&amp;#x26;t=56s&quot;&gt;The New Spring AI Agent Module - YouTube&lt;/a&gt; - I, of course, made a video covering the release announcement, and I’ll have a deeper demo and explainer coming soon.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://lnkd.in/p/gabU-r2Q&quot;&gt;Spring AI Agent Introduction and Recipes&lt;/a&gt; - Craig Walls introduces the new Spring AI project, Spring AI Agent, and says he’s also publishing an extra Spring AI Recipes post to help people get started. The post highlights strongly typed agent contracts, agent composition, graph-based orchestration, durable execution, session memory, and compaction. He says this article walks through building the first agent and previews more recipes soon.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://x.com/rseroter/status/2128592610050912336?a=q8tqpb9YLXQ2GfJaOjg&amp;#x26;s=12&quot;&gt;Spring AI Agents for Java Developers&lt;/a&gt; - Richard Seroter says Spring’s developer experience makes it a strong fit for Java and JVM-based agents. He also says he used an AI tool to build a graph orchestrator and multi-agent system from Spring AI Agent and deployed it successfully to Google Cloud Run. The announcement highlights type-safe agent foundations for Java and Kotlin, including graph composition, durable execution, interoperability, and streaming support.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/watch?v=pYmMEyWnAxk&quot;&gt;The New Session Memory in Spring AI 2.1 - YouTube&lt;/a&gt; - I took a look at the new Session Memory capability in Spring AI 2.1. This is an important building block for agentic systems and services.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://lnkd.in/p/gVCPNaUf&quot;&gt;Spring AI Session API for Agent State&lt;/a&gt; - Christian Tzolov explains that in Spring AI 2.1, a session is an append-only event log rather than the model’s context, which lets the application keep the full history while the model sees only a projection. He describes features like compaction, recall, tool-call history, and durable human-in-the-loop workflows that survive restarts. The post presents this Session API as a foundational abstraction for agent harnesses and broader state management in Spring AI.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/watch?v=aGSjjnvEZF4&quot;&gt;Stop Hardcoding Clients: Dynamic Registration with Spring AI MCP - YouTube&lt;/a&gt; - I looked at how OAuth and dynamic client registration can be used to secure your Spring AI agents.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://lnkd.in/p/gHa99afe&quot;&gt;Spring AI Agents Get Web Search&lt;/a&gt; - Craig Walls explains that Spring AI can give agents up-to-date web access through hosted web search tools, allowing them to answer questions about recent events without you having to write custom search code. The post frames this as an easy way to add web search to Spring AI agents and shows that even strong models still need help with current information.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/watch?v=3uxZJ70OXkg&amp;#x26;t=1s&quot;&gt;Reactive vs. Virtual Threads: The Gap Nobody Talks About - YouTube&lt;/a&gt; - we’ve just announced the new Stream Source library, which bridges reactive programming and virtual threads by providing a pull-based approach to streaming data. I made a video that takes a closer look at it here.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://spring.io/blog/2026/12/01/stream-source-announcement&quot;&gt;Spring Stream-Source for Loom-Friendly Streaming&lt;/a&gt; - This is the official release post. Spring announces stream-source, a small Java library for Loom-friendly data streaming that uses a simple pull-based consumer loop instead of reactive callbacks. It’s designed to support SSE, LLM token streaming, and MCP responses, with blocking semantics that work well with virtual threads and backpressure via an Exchange/SourceTask model. The project is available now in version 0.8.0, with a 1.0 release planned for May 2027 and future adoption by Spring AI, the MCP Java SDK, and Spring Framework 7.2.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/watch?v=hlFZiG8HIMQ&amp;#x26;t=2s&quot;&gt;DataDog&apos;s new 2026 &quot;State of Java Report&quot; is Quite Telling - YouTube&lt;/a&gt; - Datadog’s new “State of Java” report is out, and it’s packed with interesting findings that I dig into in this video.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.datadoghq.com/state-of-java/&quot;&gt;State of Java Datadog&lt;/a&gt; - Here’s the report behind that video. Datadog finds that Java remains a dominant production language while continuing to modernize: Java 21 has overtaken Java 17, newer LTS releases are arriving much faster, and services on newer versions are better patched. Most Java services now run in containers, yet many still use default garbage collectors and are sized for very low traffic. The report also points to growing AI/ML library adoption, broad Spring usage, and strong clustering of Java dependencies around familiar cloud and framework stacks.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/watch?v=BcozHtrYhrw&quot;&gt;Build iOS, iPadOS, Android, Desktop, and Web Apps with Kotlin Multiplatform - YouTube&lt;/a&gt; - As a backend developer using Spring, should you care about Kotlin Multiplatform? Absolutely. You should care about client-side development no matter what, because it helps you build better backend systems and services. There’s even a whole school of thought—Consumer Driven Contracts (CDC) and Consumer Driven Contract Testing (CDCT)—that says backends should respond to frontend needs. Now there’s an easy Kotlin-flavored way to build for iOS, Android, desktop, JavaScript, and WebAssembly, and I explore that in this video.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/watch?v=RwKQd_QViZo&amp;#x26;t=1s&quot;&gt;JetBrains&apos; 2027 Roadmap: a Polyglot IDE, Air, and Headless AI Agents | JetBrains CEO Kirill Skrygan - YouTube&lt;/a&gt; - You might enjoy this conversation I had with the CEO of JetBrains last week about the new JetBrains AIR integrations, the future of their IDEs, and much more.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.chainguard.dev/unchained/project-theseus-thwart-removes-template-injection-from-java-web-apps&quot;&gt;Project Theseus: Thwart removes template injection from Java web apps&lt;/a&gt; - I thought this was really cool. Chainguard introduces Thwart, a new Spring template engine in Project Theseus that compiles templates to Java at build time, making runtime server-side template injection impossible. The post argues that template injection has long been a problem in Java web apps and explains how Thwart changes the model by limiting templates to typed data, enforcing safe escaping, and defaulting to a strict Content Security Policy. It also highlights migration tooling, AI-assisted conversions of real apps, and performance gains over Thymeleaf, while noting tradeoffs such as stricter behavior and slower clean builds.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://x.com/shipilev/status/2128463741733732438?a=-irSoJnJcKPn3oT0zSA&amp;#x26;s=12&quot;&gt;Why Rewriting the JVM Is Usually Pointless&lt;/a&gt; - Aleksey Shipilëv argues that rewriting the JVM is usually pointless because most performance problems come from application code, not the runtime. He says the JVM often does an impressive job of running inefficient code and jokes that developers should use an agent to rewrite Java into better Java first. 100%!&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.broadcom.com/products/software/truesource/spring-enterprise&quot;&gt;TrueSource Spring Enterprise | Broadcom&lt;/a&gt; - It’s 10pm! Are your services safe in production? Make sure you’re using Broadcom trusted and patched dependencies.&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.infoq.com/news/2026/11/pinecone-postgresql-vector/&quot;&gt;Pinecone Introduces Open Source Vector Search Extension for PostgreSQL - InfoQ&lt;/a&gt; - This has nothing to do with Spring, but I think it’s super cool: Pinecone has released &lt;code&gt;pg_pinecone&lt;/code&gt;, an open source PostgreSQL extension that adds vector search to existing pgvector columns without requiring a Pinecone account. It uses an IVF index with RaBitQ compression and applies filters during search inside PostgreSQL, which Pinecone says improves performance and recall for selective queries compared with pgvector’s HNSW approach. The project is available on GitHub under the Apache 2.0 license, and the reported benchmarks have not yet been independently verified.&lt;/li&gt;
+&lt;/ul&gt;</content:encoded></item><item><title><![CDATA[Spring Office Hours Podcast: S5E32 - Discover Spring AI Agent with Sébastien Deleuze]]></title><link>https://spring.io/blog/2026/12/07/spring-office-hours-podcast-S5E32</link><guid isPermaLink="true">https://spring.io/blog/2026/12/07/spring-office-hours-podcast-S5E32</guid><dc:creator><![CDATA[danvega]]></dc:creator><pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;Join Dan Vega and DaShaun Carter for the latest updates from the Spring Ecosystem. This week, Dan and DaShaun are joined by Sébastien Deleuze to discover Spring AI Agent, a new project from the Spring team. It brings type-safe agents, graph-based orchestration, durable execution and A2A support to Java and Kotlin. Its streaming APIs are designed for Virtual Threads with stream-source. You can join the live stream to ask questions or catch the replay on your favorite podcast platform.&lt;/p&gt;
+&lt;iframe width=&quot;100%&quot; height=&quot;180&quot; frameborder=&quot;no&quot; scrolling=&quot;no&quot; seamless=&quot;&quot; src=&quot;https://share.transistor.fm/e/3da99f2a&quot;&gt;&lt;/iframe&gt;
+&lt;p&gt;&lt;strong&gt;Show Notes&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://spring.io/blog/2026/12/03/spring-ai-agent-announcement/&quot;&gt;Introducing Spring AI Agent: Type-Safe Agentic Foundations for Java and Kotlin&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://spring.io/blog/2026/12/01/stream-source-announcement/&quot;&gt;Introducing Stream-Source: Virtual-Thread Friendly Data Streaming&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/spring-projects-experimental/spring-ai-agent&quot;&gt;Spring AI Agent on GitHub&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://blog.jetbrains.com/kotlin/2026/12/what-spring-ai-agent-means-for-koog-users/&quot;&gt;What Spring AI Agent Means for Koog Users (JetBrains)&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/modelcontextprotocol/java-sdk/issues/778&quot;&gt;MCP Java SDK: Introduce a unified Virtual Threads friendly API&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.datadoghq.com/state-of-java/&quot;&gt;Datadog State of Java&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://seb.deleuze.fr&quot;&gt;Sébastien Deleuze&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;The show:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.springofficehours.io&quot;&gt;springofficehours.io&lt;/a&gt; - episodes, schedule, community&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.youtube.com/@SpringDeveloper&quot;&gt;Spring Developer on YouTube&lt;/a&gt; - join us live every Monday&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.danvega.dev&quot;&gt;Dan Vega&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://dashaun.com&quot;&gt;DaShaun Carter&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://spring.io/blog&quot;&gt;The Spring Blog&lt;/a&gt; - the news we cover each week&lt;/li&gt;
+&lt;/ul&gt;</content:encoded></item><item><title><![CDATA[Managed Secrets with Spring Vault revisited]]></title><link>https://spring.io/blog/2026/12/04/vault-managed-secrets-revisited</link><guid isPermaLink="true">https://spring.io/blog/2026/12/04/vault-managed-secrets-revisited</guid><dc:creator><![CDATA[mp911de]]></dc:creator><pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;&lt;a href=&quot;https://spring.io/blog/2016/06/24/managing-secrets-with-vault&quot;&gt;Managing Secrets with Vault&lt;/a&gt; was our first blog post on how Vault helps to manage secrets at scale. Here we are again, 10 years later. This blog post is first of two parts on managed secrets and managed certificates, a topic that looked rather innocent when we started writing. This part covers credentials in motion and a refined arrangement for declaring and consuming secrets in your application.&lt;/p&gt;
+&lt;h3 id=&quot;managing-secrets&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#managing-secrets&quot; aria-label=&quot;managing secrets permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Managing secrets&lt;/h3&gt;
+&lt;p&gt;Vault started as storage for credentials in a Key-Value store. It evolved quickly towards a suite of integrations across various databases and services yet the core idea remained stable: A place for secrets that humans or machines can manage.&lt;/p&gt;
+&lt;p&gt;Spring Vault&apos;s support for lease renewal and secret rotation is a key component to keep leases alive as long as your application remains alive. Upon application shutdown leases are revoked or, in the case the application shuts down unintentionally (or loses network connectivity to Vault), leases expire and become invalid. With Vault, the days of a database password staying the same for years are over.&lt;/p&gt;
+&lt;p&gt;Vault uses two approaches to credential rotation:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Dynamic roles create a login from a permission scheme, and Vault renews the associated lease until it eventually expires.&lt;/li&gt;
+&lt;li&gt;Static roles rotate the password of an existing user and are not tied to a lease, so their rotation requires either polling or some way to refresh them.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;With the latest release, we revised our reference documentation on &lt;a href=&quot;https://docs.spring.io/spring-vault/reference/vault/credential-rotation.html&quot;&gt;credential rotation&lt;/a&gt; so you can find the relevant guidance more easily.&lt;/p&gt;
+&lt;p&gt;Introducing motion to credentials had by far the most impact on how applications are operated. Yet, rotating credentials on the server is only one part of the issue. The other part is how the credentials get into your application, and specifically into your connection pool. Libraries for cloud services were built with rotating API keys in mind. Connection pools were not. They share long-lived connections across the application because establishing a database connection is expensive.&lt;/p&gt;
+&lt;p&gt;And do you know what happens with your database connection when credentials change? As so often, the answer is &quot;it depends&quot;. It is certainly nothing you want to find out in production, in particular once Vault revokes the previous credentials and data access starts failing with permission errors.&lt;/p&gt;
+&lt;p&gt;You might have found yourself in the situation of having to wire database credentials into e.g. HikariCP, one of the few JDBC pools that can update its username and password, with code that might be similar to this:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-java&quot;&gt;RequestedSecret mysql = RequestedSecret.rotating(&quot;database/creds/my-mysql-role&quot;);
+HikariDataSource dataSource = …;
+
+leaseContainer.addLeaseListener(event -&gt; {
+	if (event instanceof SecretLeaseCreatedEvent created &amp;#x26;&amp;#x26; mysql.equals(created.getSource())) {
+		Map&amp;#x3C;String, Object&gt; credentials = created.getSecrets();
+		String username = (String) credentials.get(&quot;username&quot;);
+		String password = (String) credentials.get(&quot;password&quot;);
+
+		HikariConfigMXBean config = dataSource.getHikariConfigMXBean();
+		config.setUsername(username);
+		config.setPassword(password);
+
+		HikariPoolMXBean pool = dataSource.getHikariPoolMXBean();
+		if (pool != null) {
+			pool.softEvictConnections();
+		}
+	}
+});
+
+leaseContainer.addRequestedSecret(mysql);
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;The secret declaration, the listener, and the pool are three loosely coupled pieces that work only if everything is set up the right way. Once rotation has activated new credentials, your application must stop using the old ones. Neither Vault nor Spring can tell when it is a good time to take new credentials into effect, or whether some component is still holding on to a resource using previous credentials, leaving us with:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;No uniform way to rotate credentials&lt;/li&gt;
+&lt;li&gt;Only a few drivers and pools support credential rotation&lt;/li&gt;
+&lt;li&gt;No coordination of credential rotation&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;That&apos;s pretty much the state of things since Vault arrived in the Java ecosystem in 2016.&lt;/p&gt;
+&lt;h3 id=&quot;managed-secret&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#managed-secret&quot; aria-label=&quot;managed secret permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Managed secret&lt;/h3&gt;
+&lt;p&gt;Over time, we came to accept that some factors, such as pools and drivers, are not ours to change. What we can change is the link between a secret and its consumer.&lt;/p&gt;
+&lt;p&gt;Coming from a very different task (managing certificates), we noticed that the relationship between a secret and its consumer had always existed but was never explicit. It lived in implicit links between the secret definition, lifecycle components, and the consumer, and it worked as long as things were set up the right way. Loose coupling comes at a price at the expense of locality:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Code distributed across multiple classes&lt;/li&gt;
+&lt;li&gt;Functionality of a single concern scattered across components&lt;/li&gt;
+&lt;li&gt;Net result: No single place for a single secret&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Flexibility is great but if you have to overcome so much flexibility to achieve a simple thing, then flexibility becomes a problem on its own.&lt;/p&gt;
+&lt;p&gt;Spring Vault 4.1 introduced &lt;code&gt;ManagedSecret&lt;/code&gt; (the missing Link &lt;a href=&quot;https://en.wikipedia.org/wiki/Link_(The_Legend_of_Zelda)&quot;&gt;🧝‍♂️&lt;/a&gt;️):&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-java&quot;&gt;ManagedSecret managed = ManagedSecret.rotating(&quot;database/creds/my-mysql-role&quot;, secrets -&gt; {
+	secrets.as(UsernamePassword::from).applyTo((username, password) -&gt; {
+		HikariConfigMXBean config = dataSource.getHikariConfigMXBean();
+		config.setUsername(username);
+		config.setPassword(password.toString());
+
+		HikariPoolMXBean pool = dataSource.getHikariPoolMXBean();
+		if (pool != null) {
+			pool.softEvictConnections();
+		}
+	});
+});
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Managed secrets combine secret declaration with their consumer and an optional error consumer through a functional programming model. Declaration and code acting on it now live in one place, and the API stays out of the way.
+Whenever Vault creates or rotates the secret, Spring Vault calls your lambda. Its fluent API eliminates unnecessary noise and the functional primitives provide a minimal yet strong foundation for expressive and readable code that you can build on.&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;UsernamePassword&lt;/code&gt; is an extension that ships with the &lt;code&gt;ManagedSecret&lt;/code&gt; API. We felt it is a great fit for the common case of Vault&apos;s dynamic credential engines. You can find its outline below:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-java&quot;&gt;interface UsernamePassword {
+
+	String getUsername();
+
+	CharSequence getPassword();
+
+	default void applyTo(UsernamePasswordConsumer consumer) {
+		consumer.accept(getUsername(), getPassword());
+	}
+
+	static UsernamePassword from(ManagedSecret.SecretAccessor accessor) {
+		return …;
+	}
+
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;ManagedSecret&lt;/code&gt; is designed to be a natural candidate for &lt;code&gt;@Bean&lt;/code&gt; methods. You can find the full example at &lt;a href=&quot;https://github.com/mp911de/spring-cloud-vault-config-samples/blob/06be98692a124d54c9eb11c696352a808a5a6e09/spring-cloud-vault/mysql/src/test/java/example/mysql/CredentialRotationTests.java#L127&quot;&gt;&lt;code&gt;CredentialRotationTests&lt;/code&gt;&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;There is one arrangement where &lt;code&gt;ManagedSecret&lt;/code&gt; requires a bit of attention. Using a Spring Cloud Vault-managed secret with a connection pool, similar to the one above, typically comes with a configuration as follows:&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;&lt;code&gt;application.yaml&lt;/code&gt;&lt;/strong&gt;&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-yaml&quot;&gt;spring.config.import: vault://
+
+spring.cloud.vault.databases.mysql:
+    enabled: true
+    role: my-mysql-role
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Configuration properties declare a Config Data import and enable Spring Cloud Vault&apos;s database backend. What matters here is the order of events during application startup.&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;Config Data imports request their secrets early through &lt;code&gt;SecretLeaseContainer&lt;/code&gt; because infrastructure components need credentials before anything else happens.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;ManagedSecret&lt;/code&gt; beans register with the same &lt;code&gt;SecretLeaseContainer&lt;/code&gt; later, during bean factory bootstrapping. At that point the initial secret has already been delivered without any &lt;code&gt;ManagedSecret&lt;/code&gt; being involved. Spring Vault does not cache secrets.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;Later, during runtime, a duplicate &lt;code&gt;ManagedSecret&lt;/code&gt; is therefore notified on rotations and errors only, which is what the pattern above needs for subsequent credential rotation. So if you are missing &lt;code&gt;ManagedSecret&lt;/code&gt; events, check first whether requested secret paths overlap.&lt;/p&gt;
+&lt;h3 id=&quot;part-2-managed-certificate&quot; style=&quot;position:relative;&quot;&gt;&lt;a href=&quot;#part-2-managed-certificate&quot; aria-label=&quot;part 2 managed certificate permalink&quot; class=&quot;anchor before&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; focusable=&quot;false&quot; height=&quot;16&quot; version=&quot;1.1&quot; viewBox=&quot;0 0 16 16&quot; width=&quot;16&quot;&gt;&lt;path fill-rule=&quot;evenodd&quot; d=&quot;M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z&quot;&gt;&lt;/path&gt;&lt;/svg&gt;&lt;/a&gt;Part 2: Managed certificate&lt;/h3&gt;
+&lt;p&gt;So far, we have discussed managed secrets in the form of credentials.
+Encryption key and trust material is a specialized form of sensitive information that can be managed by Vault&apos;s PKI engine. This is exactly where the next part will continue.&lt;/p&gt;
+&lt;p&gt;Until then, if you are missing something, let us know through the issue trackers for &lt;a href=&quot;https://github.com/spring-projects/spring-vault/issues&quot;&gt;Spring Vault&lt;/a&gt; or &lt;a href=&quot;https://github.com/spring-cloud/spring-cloud-vault/issues&quot;&gt;Spring Cloud Vault&lt;/a&gt;.&lt;/p&gt;</content:encoded></item></channel></rss>
